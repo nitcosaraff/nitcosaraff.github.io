@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>الإشعارات الجماعية - مجمع شعاع الطبي</title>
+  <link rel="stylesheet" href="style.css">
+  <style>
+    select, textarea {
+      width: 100%;
+      padding: 15px;
+      font-size: 16px;
+      font-family: inherit;
+      border: 2px solid #667eea;
+      border-radius: 10px;
+      outline: none;
+      background: white;
+      transition: all 0.3s;
+    }
+    select:focus, textarea:focus {
+      border-color: #764ba2;
+      box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.15);
+    }
+    textarea {
+      resize: vertical;
+      min-height: 100px;
+    }
+    .preview-box {
+      background: #f8f9fa;
+      border: 2px dashed #cbd5e1;
+      border-radius: 12px;
+      padding: 18px;
+      margin-bottom: 24px;
+    }
+    .preview-label {
+      font-size: 13px;
+      color: #666;
+      margin-bottom: 8px;
+      display: block;
+    }
+    .preview-title {
+      font-weight: bold;
+      font-size: 17px;
+      color: #333;
+      margin-bottom: 6px;
+    }
+    .preview-body {
+      font-size: 15px;
+      color: #555;
+      line-height: 1.6;
+    }
+    .result-details {
+      margin-top: 20px;
+      padding: 18px;
+      border-radius: 12px;
+      font-size: 16px;
+      line-height: 1.8;
+      display: none;
+    }
+    .result-details.success {
+      background: #d4edda;
+      color: #155724;
+      border: 2px solid #c3e6cb;
+    }
+    .result-details.error {
+      background: #f8d7da;
+      color: #721c24;
+      border: 2px solid #f5c6cb;
+    }
+  </style>
+  <script>
+    const token = sessionStorage.getItem('shoaa_worker_token');
+    const role = sessionStorage.getItem('shoaa_user_role');
+    if (!token || role !== 'shoaa_admin') {
+      window.location.replace('index.html');
+    }
+  </script>
+</head>
+<body>
+
+  <div class="loading-overlay" id="loadingOverlay">
+    <div class="loading-spinner">
+      <div class="spinner">🔄</div>
+      <p style="margin-top: 10px;">جاري إرسال الإشعارات لجميع الأجهزة...</p>
+    </div>
+  </div>
+
+  <div class="container" style="max-width: 680px;">
+    <div class="top-bar">
+      <a href="index.html" class="btn-nav">➡️ رجوع للخدمات</a>
+      <button class="btn-nav btn-logout" onclick="logout()">🚪 تسجيل خروج</button>
+    </div>
+
+    <h1>🔔 الإشعارات الجماعية</h1>
+    <p class="subtitle">إرسال فوري لجميع أجهزة Android و iOS المسجلة بمجمع شعاع</p>
+
+    <div class="form-group">
+      <label for="target">الفئة المستهدفة</label>
+      <select id="target">
+        <option value="patients" selected>المرضى فقط (patients_tokens)</option>
+        <option value="doctors">الأطباء فقط (doctors_tokens)</option>
+        <option value="all">الجميع (المرضى + الأطباء)</option>
+      </select>
+    </div>
+
+    <div class="form-group">
+      <label for="title">عنوان الإشعار (Title)</label>
+      <input type="text" id="title" value="رعايتك الصحية أقرب إليك ✨" oninput="updatePreview()" />
+    </div>
+
+    <div class="form-group">
+      <label for="body">نص الإشعار (Body)</label>
+      <textarea id="body" oninput="updatePreview()">نخبة من الأطباء وخدمات طبية متكاملة في انتظارك بمجمع شعاع الطبي.</textarea>
+    </div>
+
+    <div class="preview-box">
+      <span class="preview-label">📱 معاينة شكل الإشعار على الهاتف:</span>
+      <div class="preview-title" id="prevTitle">رعايتك الصحية أقرب إليك ✨</div>
+      <div class="preview-body" id="prevBody">نخبة من الأطباء وخدمات طبية متكاملة في انتظارك بمجمع شعاع الطبي.</div>
+    </div>
+
+    <button class="btn-primary" id="sendBtn" onclick="sendBroadcast()">إرسال الإشعار الآن 🚀</button>
+
+    <div id="resultBox" class="result-details"></div>
+  </div>
+
+  <script>
+    const WORKER_URL = "https://shoaa-notifications.nitco-mobile.workers.dev";
+    const USER_TOKEN = sessionStorage.getItem('shoaa_worker_token');
+
+    function logout() {
+      sessionStorage.removeItem('shoaa_worker_token');
+      sessionStorage.removeItem('shoaa_user_role');
+      window.location.replace('index.html');
+    }
+
+    function updatePreview() {
+      document.getElementById("prevTitle").innerText = document.getElementById("title").value || "عنوان الإشعار";
+      document.getElementById("prevBody").innerText = document.getElementById("body").value || "نص الإشعار";
+    }
+
+    async function sendBroadcast() {
+      const target = document.getElementById("target").value;
+      const title = document.getElementById("title").value.trim();
+      const body = document.getElementById("body").value.trim();
+      const btn = document.getElementById("sendBtn");
+      const overlay = document.getElementById("loadingOverlay");
+      const resultBox = document.getElementById("resultBox");
+
+      if (!title || !body) {
+        alert("يرجى ملء عنوان الإشعار ونصه.");
+        return;
+      }
+
+      if (!confirm("هل أنت متأكد من إرسال هذا الإشعار لجميع الأجهزة المحددة؟")) return;
+
+      btn.disabled = true;
+      overlay.classList.add("active");
+      resultBox.style.display = "none";
+
+      try {
+        const res = await fetch(WORKER_URL, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "Authorization": `Bearer ${USER_TOKEN}`
+          },
+          body: JSON.stringify({ title, body, target }),
+        });
+
+        if (res.status === 401) {
+          logout();
+          return;
+        }
+
+        const data = await res.json();
+        resultBox.style.display = "block";
+
+        if (res.ok) {
+          resultBox.className = "result-details success";
+          resultBox.innerHTML = `
+            <strong>✅ تمت عملية الإرسال بنجاح!</strong><br>
+            • إجمالي الأجهزة المستهدفة: <b>${data.totalTokens}</b><br>
+            • تم الإرسال بنجاح: <b>${data.successCount}</b><br>
+            • فشل / توكن منتهي: <b>${data.failureCount}</b>
+          `;
+        } else {
+          resultBox.className = "result-details error";
+          resultBox.innerText = "❌ خطأ: " + (data.error || "حدث خطأ غير متوقع");
+        }
+      } catch (err) {
+        resultBox.style.display = "block";
+        resultBox.className = "result-details error";
+        resultBox.innerText = "❌ تعذر الاتصال بالسيرفر: " + err.message;
+      } finally {
+        btn.disabled = false;
+        overlay.classList.remove("active");
+      }
+    }
+  </script>
+</body>
+</html>
