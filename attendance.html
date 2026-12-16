@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>حضور الطب الاتصالي - Shoaa Telemedicine</title>
+  <title>حضور الطب الاتصالي - Telemedicine</title>
   <link rel="stylesheet" href="style.css">
   <style>
     .container.wide {
@@ -63,7 +63,7 @@
     </div>
 
     <h1>📋 حضور الطب الاتصالي</h1>
-    <p class="subtitle">Shoaa Telemedicine Attendance Logs</p>
+    <p class="subtitle">Telemedicine Attendance Logs</p>
 
     <div id="message" class="message"></div>
 
@@ -123,12 +123,12 @@
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
     import { getFirestore, collection, query, limit, getDocs } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
-    // ⚠️ ضع بيانات Web App الخاصة بمشروع shoaa-app هنا
+    // ⚠️ ضع بيانات Web App الخاصة بمشروع -app هنا
     const firebaseConfig = {
       apiKey: "AIzaSyD_ttU1JrTmzCbepZz1ETxvRIuzBmf8ABA",
-      authDomain: "shoaa-app.firebaseapp.com",
-      projectId: "shoaa-app",
-      storageBucket: "shoaa-app.firebasestorage.app",
+      authDomain: "-app.firebaseapp.com",
+      projectId: "-app",
+      storageBucket: "-app.firebasestorage.app",
       messagingSenderId: "575616654662",
       appId: "1:575616654662:web:a0e352f2a7ec6713661947",
       measurementId: "G-VRXQVYYERD"
@@ -286,8 +286,8 @@
     }
 
     window.logout = function() {
-    sessionStorage.removeItem('shoaa_worker_token');
-    sessionStorage.removeItem('shoaa_user_role');
+    sessionStorage.removeItem('_worker_token');
+    sessionStorage.removeItem('_user_role');
     window.location.replace('index.html');
     };
 
