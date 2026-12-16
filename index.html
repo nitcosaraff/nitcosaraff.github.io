@@ -6,7 +6,6 @@
   <title>بوابة خدمات التطبيق - Nitco Mobile App</title>
   <link rel="stylesheet" href="style.css">
   <style>
-    /* تنسيق حاوية الباسورد وأيقونة العين */
     .password-wrapper {
       position: relative;
       display: flex;
@@ -14,7 +13,7 @@
     }
 
     .password-wrapper input {
-      padding-left: 48px; /* مساحة لأيقونة العين في اليسار مع اتجاه RTL */
+      padding-left: 48px;
     }
 
     .toggle-password {
@@ -73,7 +72,7 @@
   <!-- 2. قسم لوحة الخدمات -->
   <div class="container hidden" id="dashboardView">
     <div class="top-bar">
-      <span style="font-weight: bold; color: #667eea;">👋 مرحباً بك في لوحة التحكم</span>
+      <span style="font-weight: bold; color: #667eea;" id="welcomeText">👋 مرحباً بك في لوحة التحكم</span>
       <button class="btn-nav btn-logout" onclick="logout()">🚪 تسجيل خروج</button>
     </div>
 
@@ -81,13 +80,15 @@
     <p class="subtitle">اختر الخدمة المطلوبة للمتابعة</p>
 
     <div class="services-grid">
-      <a href="attendance.html" class="service-card">
+      <!-- كارت حضور الطب الاتصالي (يظهر فقط لحساب مجمع شعاع) -->
+      <a href="attendance.html" class="service-card hidden" id="attendanceCard">
         <div class="service-icon">📋</div>
         <div class="service-title">حضور الطب الاتصالي</div>
         <div class="service-desc">متابعة وسجلات حضور العيادات الاتصالية للمرضى والأطباء</div>
       </a>
 
-      <a href="doctors.html" class="service-card">
+      <!-- كارت إدارة أكواد الأطباء (يظهر للحسابين) -->
+      <a href="doctors.html" class="service-card" id="doctorsCard">
         <div class="service-icon">👨‍⚕️</div>
         <div class="service-title">إدارة أكواد الأطباء</div>
         <div class="service-desc">إضافة وحذف واستعراض أكواد الأطباء المفعلين بالخدمة</div>
@@ -96,20 +97,21 @@
   </div>
 
   <script>
-    // ⭐ ضع رابط الـ Cloudflare Worker هنا
     const AUTH_WORKER_URL = 'https://nitcosaraffauth.nitco-mobile.workers.dev';
 
     const loginView = document.getElementById('loginView');
     const dashboardView = document.getElementById('dashboardView');
     const overlay = document.getElementById('loadingOverlay');
+    const attendanceCard = document.getElementById('attendanceCard');
 
     window.addEventListener('DOMContentLoaded', () => {
-      if (sessionStorage.getItem('shoaa_worker_token')) {
-        showDashboard();
+      const savedToken = sessionStorage.getItem('shoaa_worker_token');
+      const savedRole = sessionStorage.getItem('shoaa_user_role');
+      if (savedToken && savedRole) {
+        showDashboard(savedRole);
       }
     });
 
-    // دالة إظهار وإخفاء كلمة المرور
     function togglePassword() {
       const passInput = document.getElementById('passwordInput');
       const toggleBtn = document.getElementById('togglePassBtn');
@@ -150,7 +152,8 @@
 
         if (res.ok && data.success && data.token) {
           sessionStorage.setItem('shoaa_worker_token', data.token);
-          showDashboard();
+          sessionStorage.setItem('shoaa_user_role', data.role);
+          showDashboard(data.role);
         } else {
           msgDiv.textContent = '❌ ' + (data.error || 'رقم الهاتف أو كلمة المرور غير صحيحة');
           msgDiv.style.display = 'block';
@@ -164,13 +167,22 @@
       loginBtn.disabled = false;
     }
 
-    function showDashboard() {
+    function showDashboard(role) {
       loginView.classList.add('hidden');
       dashboardView.classList.remove('hidden');
+
+      // إظهار كارت حضور الطب الاتصالي لحساب مجمع شعاع فقط
+      if (role === 'shoaa_admin') {
+        attendanceCard.classList.remove('hidden');
+      } else {
+        attendanceCard.classList.add('hidden');
+      }
     }
 
     function logout() {
       sessionStorage.removeItem('shoaa_worker_token');
+      sessionStorage.removeItem('shoaa_user_role');
+      attendanceCard.classList.add('hidden');
       dashboardView.classList.add('hidden');
       loginView.classList.remove('hidden');
       document.getElementById('phoneInput').value = '';
