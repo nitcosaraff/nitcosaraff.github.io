@@ -39,7 +39,9 @@
     }
   </style>
   <script>
-    if (!sessionStorage.getItem('shoaa_worker_token')) {
+    const token = sessionStorage.getItem('shoaa_worker_token');
+    const role = sessionStorage.getItem('shoaa_user_role');
+    if (!token || role !== 'shoaa_admin') {
       window.location.replace('index.html');
     }
   </script>
