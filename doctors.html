@@ -104,23 +104,16 @@
       }
     }
 
-    async function loadDoctors() {
+      async function loadDoctors() {
       if (loading) return;
       loading = true;
       updateRefreshButton(true);
       
+      // تحديد الرابط حسب صلاحية المستخدم
+      const fetchUrl = USER_ROLE === 'shoaa_admin' ? API_URL : `${API_URL}/other`;
+
       try {
-        const res = await fetch(API_URL, {
-          headers: {
-            'Authorization': `Bearer ${USER_TOKEN}`
-          }
-        });
-
-        if (res.status === 401) {
-          logout();
-          return;
-        }
-
+        const res = await fetch(fetchUrl);
         const data = await res.json();
         doctors = data.doctors || [];
         renderTable();
