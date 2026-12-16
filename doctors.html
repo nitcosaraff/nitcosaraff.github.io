@@ -27,7 +27,7 @@
     </div>
 
     <h1>🏥 إدارة أكواد الأطباء</h1>
-    <p class="subtitle">Telemedicine Doctors Management</p>
+    <p class="subtitle" id="orgSubtitle">Telemedicine Doctors Management</p>
     
     <div id="message" class="message"></div>
     
@@ -75,6 +75,14 @@
 
   <script>
     const API_URL = 'https://shoaa-telemedicine-doctors.nitco-mobile.workers.dev';
+    const USER_TOKEN = sessionStorage.getItem('shoaa_worker_token');
+    const USER_ROLE = sessionStorage.getItem('shoaa_user_role');
+
+    // تحديث العنوان الفرعي حسب الحساب المسجل
+    document.getElementById('orgSubtitle').textContent = 
+      USER_ROLE === 'shoaa_admin' 
+        ? 'أكواد أطباء مجمع شعاع الطبي (Shoaa)' 
+        : 'أكواد أطباء الطب الاتصالي';
     
     let doctors = [];
     let loading = false;
@@ -82,9 +90,9 @@
     loadDoctors();
 
     function logout() {
-    sessionStorage.removeItem('shoaa_worker_token');
-    sessionStorage.removeItem('shoaa_user_role');
-    window.location.replace('index.html');
+      sessionStorage.removeItem('shoaa_worker_token');
+      sessionStorage.removeItem('shoaa_user_role');
+      window.location.replace('index.html');
     }
 
     function showLoading(show) {
@@ -102,7 +110,17 @@
       updateRefreshButton(true);
       
       try {
-        const res = await fetch(API_URL);
+        const res = await fetch(API_URL, {
+          headers: {
+            'Authorization': `Bearer ${USER_TOKEN}`
+          }
+        });
+
+        if (res.status === 401) {
+          logout();
+          return;
+        }
+
         const data = await res.json();
         doctors = data.doctors || [];
         renderTable();
@@ -161,7 +179,10 @@
       try {
         const response = await fetch(API_URL, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${USER_TOKEN}`
+          },
           body: JSON.stringify({ action: 'add', code: code })
         });
         
@@ -195,7 +216,10 @@
       try {
         const response = await fetch(API_URL, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${USER_TOKEN}`
+          },
           body: JSON.stringify({ action: 'delete', code: code })
         });
         
