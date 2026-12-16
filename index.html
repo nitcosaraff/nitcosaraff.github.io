@@ -80,18 +80,25 @@
     <p class="subtitle">اختر الخدمة المطلوبة للمتابعة</p>
 
     <div class="services-grid">
-      <!-- كارت حضور الطب الاتصالي (يظهر فقط لحساب مجمع شعاع) -->
+      <!-- كارت 1: حضور الطب الاتصالي (لشعاع فقط) -->
       <a href="attendance.html" class="service-card hidden" id="attendanceCard">
         <div class="service-icon">📋</div>
         <div class="service-title">حضور الطب الاتصالي</div>
         <div class="service-desc">متابعة وسجلات حضور العيادات الاتصالية للمرضى والأطباء</div>
       </a>
 
-      <!-- كارت إدارة أكواد الأطباء (يظهر للحسابين) -->
+      <!-- كارت 2: إدارة أكواد الأطباء (للحسابين) -->
       <a href="doctors.html" class="service-card" id="doctorsCard">
         <div class="service-icon">👨‍⚕️</div>
         <div class="service-title">إدارة أكواد الأطباء</div>
         <div class="service-desc">إضافة وحذف واستعراض أكواد الأطباء المفعلين بالخدمة</div>
+      </a>
+
+      <!-- كارت 3: الإشعارات الجماعية (لشعاع فقط) -->
+      <a href="broadcast.html" class="service-card hidden" id="broadcastCard">
+        <div class="service-icon">🔔</div>
+        <div class="service-title">الإشعارات الجماعية</div>
+        <div class="service-desc">إرسال إشعارات فورية لجميع أجهزة Android و iOS المسجلة</div>
       </a>
     </div>
   </div>
@@ -167,15 +174,18 @@
       loginBtn.disabled = false;
     }
 
+    const broadcastCard = document.getElementById('broadcastCard');
+    
     function showDashboard(role) {
       loginView.classList.add('hidden');
       dashboardView.classList.remove('hidden');
 
-      // إظهار كارت حضور الطب الاتصالي لحساب مجمع شعاع فقط
       if (role === 'shoaa_admin') {
         attendanceCard.classList.remove('hidden');
+        broadcastCard.classList.remove('hidden');
       } else {
         attendanceCard.classList.add('hidden');
+        broadcastCard.classList.add('hidden');
       }
     }
 
@@ -183,6 +193,7 @@
       sessionStorage.removeItem('shoaa_worker_token');
       sessionStorage.removeItem('shoaa_user_role');
       attendanceCard.classList.add('hidden');
+      broadcastCard.classList.add('hidden');
       dashboardView.classList.add('hidden');
       loginView.classList.remove('hidden');
       document.getElementById('phoneInput').value = '';
