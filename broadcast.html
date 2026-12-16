@@ -81,7 +81,7 @@
   <div class="loading-overlay" id="loadingOverlay">
     <div class="loading-spinner">
       <div class="spinner">🔄</div>
-      <p id="loadingText" style="margin-top: 10px; font-weight: bold;">جاري تجهيز قائمة الأجهزة...</p>
+      <p id="loadingText" style="margin-top: 10px; font-weight: bold;">جاري تجهيز الإرسال...</p>
     </div>
   </div>
 
@@ -92,7 +92,7 @@
     </div>
 
     <h1>🔔 الإشعارات الجماعية</h1>
-    <p class="subtitle">إرسال فوري لجميع أجهزة Android و iOS المسجلة بمجمع شعاع</p>
+    <p class="subtitle">إرسال فوري وتنظيف تلقائي للتوكنز المنتهية</p>
 
     <div class="form-group">
       <label for="target">الفئة المستهدفة</label>
@@ -139,6 +139,39 @@
       document.getElementById("prevBody").innerText = document.getElementById("body").value || "نص الإشعار";
     }
 
+    async function subscribeGroup(items, topicName, groupLabel, loadingText) {
+      const BATCH_SIZE = 1000;
+      let valid = 0;
+      let deleted = 0;
+
+      for (let i = 0; i < items.length; i += BATCH_SIZE) {
+        const chunk = items.slice(i, i + BATCH_SIZE);
+        const done = Math.min(i + BATCH_SIZE, items.length);
+        loadingText.innerText = `تجهيز وتنظيف ${groupLabel} (${done} من ${items.length})...`;
+
+        const res = await fetch(WORKER_URL, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "Authorization": `Bearer ${USER_TOKEN}`
+          },
+          body: JSON.stringify({
+            action: "subscribe_and_clean",
+            topicName,
+            items: chunk
+          }),
+        });
+
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || `خطأ أثناء تجهيز ${groupLabel}`);
+
+        valid += data.validCount || 0;
+        deleted += data.deletedCount || 0;
+      }
+
+      return { valid, deleted };
+    }
+
     async function sendBroadcast() {
       const target = document.getElementById("target").value;
       const title = document.getElementById("title").value.trim();
@@ -153,15 +186,15 @@
         return;
       }
 
-      if (!confirm("هل أنت متأكد من إرسال هذا الإشعار لجميع الأجهزة المحددة؟")) return;
+      if (!confirm("هل أنت متأكد من إرسال هذا الإشعار للفئة المحددة؟")) return;
 
       btn.disabled = true;
       overlay.classList.add("active");
-      loadingText.innerText = "جاري جلب قائمة الأجهزة المسجلة...";
+      loadingText.innerText = "1/3 جاري جلب الأجهزة المسجلة...";
       resultBox.style.display = "none";
 
       try {
-        // 1. جلب جميع التوكنز
+        // 1. جلب التوكنز حسب الفئة
         const tokensRes = await fetch(WORKER_URL, {
           method: "POST",
           headers: {
@@ -177,60 +210,50 @@
         }
 
         const tokensData = await tokensRes.json();
-        if (!tokensRes.ok) {
-          throw new Error(tokensData.error || "فشل جلب التوكنز");
+        if (!tokensRes.ok) throw new Error(tokensData.error || "فشل جلب التوكنز");
+
+        const patientsList = tokensData.patients || [];
+        const doctorsList = tokensData.doctors || [];
+        const totalChecked = patientsList.length + doctorsList.length;
+
+        let totalValid = 0;
+        let totalDeleted = 0;
+
+        // 2. ربط المرضى بـ shoaa_patients وحذف المنتهي
+        if (patientsList.length > 0) {
+          const pStats = await subscribeGroup(patientsList, "shoaa_patients", "المرضى", loadingText);
+          totalValid += pStats.valid;
+          totalDeleted += pStats.deleted;
         }
 
-        const allTokens = tokensData.tokens || [];
-        const totalTokens = allTokens.length;
-
-        if (totalTokens === 0) {
-          resultBox.style.display = "block";
-          resultBox.className = "result-details error";
-          resultBox.innerText = "⚠️ لا توجد أجهزة مسجلة في هذه الفئة حالياً.";
-          return;
+        // ربط الأطباء بـ shoaa_doctors وحذف المنتهي
+        if (doctorsList.length > 0) {
+          const dStats = await subscribeGroup(doctorsList, "shoaa_doctors", "الأطباء", loadingText);
+          totalValid += dStats.valid;
+          totalDeleted += dStats.deleted;
         }
 
-        // 2. تقسيم الإرسال إلى دفعات من 40 جهاز لتفادي حد Cloudflare (50 subrequests)
-        const CHUNK_SIZE = 40;
-        let totalSuccess = 0;
-        let totalFailure = 0;
+        // 3. إرسال الإشعار في طلب واحد للـ Topic
+        loadingText.innerText = "3/3 جاري إطلاق الإشعار...";
+        const sendRes = await fetch(WORKER_URL, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "Authorization": `Bearer ${USER_TOKEN}`
+          },
+          body: JSON.stringify({ action: "send_notification", target, title, body }),
+        });
 
-        for (let i = 0; i < totalTokens; i += CHUNK_SIZE) {
-          const chunk = allTokens.slice(i, i + CHUNK_SIZE);
-          const sentSoFar = Math.min(i + CHUNK_SIZE, totalTokens);
-          loadingText.innerText = `جاري الإرسال: ${sentSoFar} من ${totalTokens} جهاز...`;
-
-          const batchRes = await fetch(WORKER_URL, {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              "Authorization": `Bearer ${USER_TOKEN}`
-            },
-            body: JSON.stringify({
-              action: "send_batch",
-              tokens: chunk,
-              title,
-              body
-            }),
-          });
-
-          const batchData = await batchRes.json();
-          if (!batchRes.ok) {
-            throw new Error(batchData.error || "خطأ أثناء إرسال إحدى الدفعات");
-          }
-
-          totalSuccess += batchData.successCount || 0;
-          totalFailure += batchData.failureCount || 0;
-        }
+        const sendData = await sendRes.json();
+        if (!sendRes.ok) throw new Error(sendData.error || "فشل الإرسال");
 
         resultBox.style.display = "block";
         resultBox.className = "result-details success";
         resultBox.innerHTML = `
-          <strong>✅ تمت عملية الإرسال بنجاح!</strong><br>
-          • إجمالي الأجهزة المستهدفة: <b>${totalTokens}</b><br>
-          • تم الإرسال بنجاح: <b>${totalSuccess}</b><br>
-          • فشل / توكن منتهي: <b>${totalFailure}</b>
+          <strong>✅ تم إرسال الإشعار وتنظيف قاعدة البيانات بنجاح!</strong><br>
+          • إجمالي السجلات المفحوصة: <b>${totalChecked}</b><br>
+          • الأجهزة النشطة المستلمة: <b>${totalValid}</b><br>
+          • توكنز منتهية تم حذفها تلقائياً من Firestore: <b>${totalDeleted}</b>
         `;
       } catch (err) {
         resultBox.style.display = "block";
