@@ -81,7 +81,7 @@
   <div class="loading-overlay" id="loadingOverlay">
     <div class="loading-spinner">
       <div class="spinner">🔄</div>
-      <p style="margin-top: 10px;">جاري إرسال الإشعارات لجميع الأجهزة...</p>
+      <p id="loadingText" style="margin-top: 10px; font-weight: bold;">جاري تجهيز قائمة الأجهزة...</p>
     </div>
   </div>
 
@@ -145,6 +145,7 @@
       const body = document.getElementById("body").value.trim();
       const btn = document.getElementById("sendBtn");
       const overlay = document.getElementById("loadingOverlay");
+      const loadingText = document.getElementById("loadingText");
       const resultBox = document.getElementById("resultBox");
 
       if (!title || !body) {
@@ -156,42 +157,85 @@
 
       btn.disabled = true;
       overlay.classList.add("active");
+      loadingText.innerText = "جاري جلب قائمة الأجهزة المسجلة...";
       resultBox.style.display = "none";
 
       try {
-        const res = await fetch(WORKER_URL, {
+        // 1. جلب جميع التوكنز
+        const tokensRes = await fetch(WORKER_URL, {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
             "Authorization": `Bearer ${USER_TOKEN}`
           },
-          body: JSON.stringify({ title, body, target }),
+          body: JSON.stringify({ action: "get_tokens", target }),
         });
 
-        if (res.status === 401) {
+        if (tokensRes.status === 401) {
           logout();
           return;
         }
 
-        const data = await res.json();
-        resultBox.style.display = "block";
-
-        if (res.ok) {
-          resultBox.className = "result-details success";
-          resultBox.innerHTML = `
-            <strong>✅ تمت عملية الإرسال بنجاح!</strong><br>
-            • إجمالي الأجهزة المستهدفة: <b>${data.totalTokens}</b><br>
-            • تم الإرسال بنجاح: <b>${data.successCount}</b><br>
-            • فشل / توكن منتهي: <b>${data.failureCount}</b>
-          `;
-        } else {
-          resultBox.className = "result-details error";
-          resultBox.innerText = "❌ خطأ: " + (data.error || "حدث خطأ غير متوقع");
+        const tokensData = await tokensRes.json();
+        if (!tokensRes.ok) {
+          throw new Error(tokensData.error || "فشل جلب التوكنز");
         }
+
+        const allTokens = tokensData.tokens || [];
+        const totalTokens = allTokens.length;
+
+        if (totalTokens === 0) {
+          resultBox.style.display = "block";
+          resultBox.className = "result-details error";
+          resultBox.innerText = "⚠️ لا توجد أجهزة مسجلة في هذه الفئة حالياً.";
+          return;
+        }
+
+        // 2. تقسيم الإرسال إلى دفعات من 40 جهاز لتفادي حد Cloudflare (50 subrequests)
+        const CHUNK_SIZE = 40;
+        let totalSuccess = 0;
+        let totalFailure = 0;
+
+        for (let i = 0; i < totalTokens; i += CHUNK_SIZE) {
+          const chunk = allTokens.slice(i, i + CHUNK_SIZE);
+          const sentSoFar = Math.min(i + CHUNK_SIZE, totalTokens);
+          loadingText.innerText = `جاري الإرسال: ${sentSoFar} من ${totalTokens} جهاز...`;
+
+          const batchRes = await fetch(WORKER_URL, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "Authorization": `Bearer ${USER_TOKEN}`
+            },
+            body: JSON.stringify({
+              action: "send_batch",
+              tokens: chunk,
+              title,
+              body
+            }),
+          });
+
+          const batchData = await batchRes.json();
+          if (!batchRes.ok) {
+            throw new Error(batchData.error || "خطأ أثناء إرسال إحدى الدفعات");
+          }
+
+          totalSuccess += batchData.successCount || 0;
+          totalFailure += batchData.failureCount || 0;
+        }
+
+        resultBox.style.display = "block";
+        resultBox.className = "result-details success";
+        resultBox.innerHTML = `
+          <strong>✅ تمت عملية الإرسال بنجاح!</strong><br>
+          • إجمالي الأجهزة المستهدفة: <b>${totalTokens}</b><br>
+          • تم الإرسال بنجاح: <b>${totalSuccess}</b><br>
+          • فشل / توكن منتهي: <b>${totalFailure}</b>
+        `;
       } catch (err) {
         resultBox.style.display = "block";
         resultBox.className = "result-details error";
-        resultBox.innerText = "❌ تعذر الاتصال بالسيرفر: " + err.message;
+        resultBox.innerText = "❌ خطأ: " + err.message;
       } finally {
         btn.disabled = false;
         overlay.classList.remove("active");
