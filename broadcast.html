@@ -81,7 +81,7 @@
   <div class="loading-overlay" id="loadingOverlay">
     <div class="loading-spinner">
       <div class="spinner">🔄</div>
-      <p id="loadingText" style="margin-top: 10px; font-weight: bold;">جاري تجهيز الإرسال...</p>
+      <p style="margin-top: 10px; font-weight: bold;">جاري إطلاق الإشعار...</p>
     </div>
   </div>
 
@@ -92,13 +92,13 @@
     </div>
 
     <h1>🔔 الإشعارات الجماعية</h1>
-    <p class="subtitle">إرسال فوري وتنظيف تلقائي للتوكنز المنتهية</p>
+    <p class="subtitle">إرسال فوري مباشر عبر قنوات مجمع شعاع (FCM Topics)</p>
 
     <div class="form-group">
       <label for="target">الفئة المستهدفة</label>
       <select id="target">
-        <option value="patients" selected>المرضى فقط (patients_tokens)</option>
-        <option value="doctors">الأطباء فقط (doctors_tokens)</option>
+        <option value="patients" selected>المرضى فقط (shoaa_patients)</option>
+        <option value="doctors">الأطباء فقط (shoaa_doctors)</option>
         <option value="all">الجميع (المرضى + الأطباء)</option>
       </select>
     </div>
@@ -145,7 +145,6 @@
       const body = document.getElementById("body").value.trim();
       const btn = document.getElementById("sendBtn");
       const overlay = document.getElementById("loadingOverlay");
-      const loadingText = document.getElementById("loadingText");
       const resultBox = document.getElementById("resultBox");
 
       if (!title || !body) {
@@ -157,88 +156,46 @@
 
       btn.disabled = true;
       overlay.classList.add("active");
-      loadingText.innerText = "جاري جلب الأجهزة المسجلة...";
       resultBox.style.display = "none";
 
       try {
-        // 1. جلب الأجهزة
-        const tokensRes = await fetch(WORKER_URL, {
+        const res = await fetch(WORKER_URL, {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
             "Authorization": `Bearer ${USER_TOKEN}`
           },
-          body: JSON.stringify({ action: "get_tokens", target }),
+          body: JSON.stringify({ target, title, body }),
         });
 
-        if (tokensRes.status === 401) {
+        if (res.status === 401) {
           logout();
           return;
         }
 
-        const tokensData = await tokensRes.json();
-        if (!tokensRes.ok) throw new Error(tokensData.error || "فشل جلب التوكنز");
-
-        const allItems = tokensData.items || [];
-        const totalDevices = allItems.length;
-        let totalDeleted = tokensData.cleanedEmptyCount || 0;
-
-        if (totalDevices === 0) {
-          resultBox.style.display = "block";
-          resultBox.className = "result-details error";
-          resultBox.innerText = "⚠️ لا توجد أجهزة نشطة مسجلة في هذه الفئة حالياً.";
-          return;
-        }
-
-        // 2. تقسيم القائمة إلى دفعات من 45 وإرسال 5 دفعات بالتوازي للسرعة القصوى
-        const CHUNK_SIZE = 45;
-        const CONCURRENCY = 5;
-        const chunks = [];
-        for (let i = 0; i < allItems.length; i += CHUNK_SIZE) {
-          chunks.push(allItems.slice(i, i + CHUNK_SIZE));
-        }
-
-        let processedDevices = 0;
-        let totalSuccess = 0;
-
-        for (let i = 0; i < chunks.length; i += CONCURRENCY) {
-          const wave = chunks.slice(i, i + CONCURRENCY);
-          const waveResults = await Promise.all(
-            wave.map(async (chunk) => {
-              const res = await fetch(WORKER_URL, {
-                method: "POST",
-                headers: {
-                  "Content-Type": "application/json",
-                  "Authorization": `Bearer ${USER_TOKEN}`
-                },
-                body: JSON.stringify({ action: "send_batch", items: chunk, title, body }),
-              });
-              const data = await res.json();
-              if (!res.ok) throw new Error(data.error || "خطأ في إحدى الدفعات");
-              processedDevices += chunk.length;
-              loadingText.innerText = `جاري الإرسال السريع: ${Math.min(processedDevices, totalDevices)} من ${totalDevices} جهاز...`;
-              return data;
-            })
-          );
-
-          for (const r of waveResults) {
-            totalSuccess += r.successCount || 0;
-            totalDeleted += r.deletedCount || 0;
-          }
-        }
-
+        const data = await res.json();
         resultBox.style.display = "block";
-        resultBox.className = "result-details success";
-        resultBox.innerHTML = `
-          <strong>✅ تمت عملية الإرسال والتنظيف بنجاح!</strong><br>
-          • إجمالي الأجهزة المفحوصة: <b>${totalDevices}</b><br>
-          • تم الإرسال بنجاح: <b>${totalSuccess}</b><br>
-          • توكنز منتهية/فارغة تم حذفها تلقائياً من Firestore: <b>${totalDeleted}</b>
-        `;
+
+        if (res.ok && data.success) {
+          const targetLabel =
+            target === "patients" ? "المرضى (shoaa_patients)" :
+            target === "doctors" ? "الأطباء (shoaa_doctors)" :
+            "الجميع (المرضى + الأطباء)";
+
+          resultBox.className = "result-details success";
+          resultBox.innerHTML = `
+            <strong>✅ تم إرسال الإشعار بنجاح!</strong><br>
+            • الفئة المستهدفة: <b>${targetLabel}</b><br>
+            • رقم العملية: <code style="font-size:12px;">${data.messageId}</code>
+          `;
+        } else {
+          resultBox.className = "result-details error";
+          resultBox.innerText = "❌ خطأ: " + (data.error || "حدث خطأ غير متوقع");
+        }
       } catch (err) {
         resultBox.style.display = "block";
         resultBox.className = "result-details error";
-        resultBox.innerText = "❌ خطأ: " + err.message;
+        resultBox.innerText = "❌ تعذر الاتصال بالسيرفر: " + err.message;
       } finally {
         btn.disabled = false;
         overlay.classList.remove("active");
